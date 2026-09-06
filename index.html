@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>구심력과 주기의 관계 가상 실험</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f3f4f6;
+        }
+        canvas {
+            background: radial-gradient(circle, #ffffff 0%, #e5e7eb 100%);
+            border-radius: 0.5rem;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+        }
+        .custom-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 text-gray-800 min-h-screen flex flex-col">
+
+    <header class="mb-6 text-center">
+        <h1 class="text-3xl font-bold text-blue-800 mb-2">구심력의 크기와 주기의 관계 알아보기</h1>
+        <p class="text-gray-600">고등학교 역학과 에너지 - 해 보기 활동지 가상 실험 (확장판)</p>
+    </header>
+
+    <main class="flex-1 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <div class="space-y-6">
+            <!-- 시뮬레이션 캔버스 -->
+            <div class="bg-white p-4 rounded-xl custom-shadow flex flex-col items-center">
+                <div class="w-full flex flex-wrap justify-between items-center mb-2 px-2 gap-2">
+                    <span class="font-semibold text-gray-700">시뮬레이션 뷰</span>
+                    
+                    <!-- 공통 줌 및 벡터 보기 컨트롤 -->
+                    <div class="flex items-center gap-1.5 order-3 w-full sm:w-auto sm:order-2 justify-center">
+                        <div class="bg-white px-2 py-1 rounded shadow text-xs font-bold flex items-center gap-1 border">
+                            <input type="checkbox" id="showVectors" class="w-3.5 h-3.5 text-blue-600 rounded">
+                            <label for="showVectors" class="cursor-pointer text-gray-700">벡터 보기</label>
+                        </div>
+                        <div class="bg-white p-1 rounded shadow text-xs flex items-center gap-1 border">
+                            <button onclick="changeZoom(-0.2)" class="px-2 py-0.5 bg-gray-200 hover:bg-gray-300 active:bg-gray-400 rounded font-bold text-gray-700">-</button>
+                            <span id="zoomDisplay" class="font-bold text-gray-600 min-w-[36px] text-center">100%</span>
+                            <button onclick="changeZoom(0.2)" class="px-2 py-0.5 bg-gray-200 hover:bg-gray-300 active:bg-gray-400 rounded font-bold text-gray-700">+</button>
+                            <button onclick="resetZoom()" class="px-1.5 py-0.5 bg-gray-100 hover:bg-gray-200 rounded text-[10px] text-gray-500 ml-0.5">리셋</button>
+                        </div>
+                    </div>
+
+                    <span id="rotationCountDisplay" class="text-blue-600 font-bold text-lg order-2 sm:order-3">회전수: 0 / 10</span>
+                </div>
+                
+                <div class="w-full flex flex-col gap-4 mb-2 relative">
+                    <!-- 상단 뷰 (위에서 본 모습) & 줌 / 벡터 오버레이 -->
+                    <div class="relative w-full flex flex-col items-center border rounded-lg p-2 bg-gray-50 overflow-hidden">
+                        <span class="absolute top-2 left-2 text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded shadow-sm z-10">위에서 본 모습 (핀치/휠 줌)</span>
+
+                        <canvas id="simCanvas" width="400" height="260" class="w-full max-w-[400px] h-auto shadow-sm relative z-0 touch-none"></canvas>
+                        
+                        <!-- 실 끊기 버튼 -->
+                        <button id="cutStringBtn" onclick="cutString()" class="absolute bottom-2 right-2 bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-1.5 px-3 rounded shadow transition hidden z-10">
+                            ✂️ 실 끊기!
+                        </button>
+                    </div>
+
+                    <!-- 측면 뷰 (옆에서 본 모습) -->
+                    <div class="relative w-full flex flex-col items-center border rounded-lg p-2 bg-gray-50 overflow-hidden">
+                        <span class="absolute top-2 left-2 text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded shadow-sm z-10">옆에서 본 모습 (핀치/휠 줌)</span>
+                        <canvas id="sideCanvas" width="400" height="260" class="w-full max-w-[400px] h-auto shadow-sm relative z-0 touch-none"></canvas>
+                    </div>
+                </div>
+
+                <div class="w-full mt-2 flex justify-between text-sm text-gray-500">
+                    <span id="currentTimeDisplay">진행 시간: 0.00초</span>
+                    <span class="text-xs text-gray-400">💡 두 손가락으로 조작하여 화면 축소 가능</span>
+                </div>
+            </div>
+
+            <!-- 컨트롤 패널 -->
+            <div class="bg-white p-6 rounded-xl custom-shadow">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">실험 설정</h2>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">매달린 쇠고리 수 (구심력 조절)</label>
+                    <div class="flex space-x-2">
+                        <button onclick="setRings(2)" id="btnRing2" class="ring-btn flex-1 py-2 bg-blue-100 text-blue-700 font-bold rounded hover:bg-blue-200 transition">2개</button>
+                        <button onclick="setRings(4)" id="btnRing4" class="ring-btn flex-1 py-2 bg-gray-100 text-gray-700 font-bold rounded hover:bg-gray-200 transition">4개</button>
+                        <button onclick="setRings(6)" id="btnRing6" class="ring-btn flex-1 py-2 bg-gray-100 text-gray-700 font-bold rounded hover:bg-gray-200 transition">6개</button>
+                        <button onclick="setRings(8)" id="btnRing8" class="ring-btn flex-1 py-2 bg-gray-100 text-gray-700 font-bold rounded hover:bg-gray-200 transition">8개</button>
+                        <button onclick="setRings(10)" id="btnRing10" class="ring-btn flex-1 py-2 bg-gray-100 text-gray-700 font-bold rounded hover:bg-gray-200 transition">10개</button>
+                    </div>
+                </div>
+
+                <!-- 조작 변인: 질량과 반지름 -->
+                <div class="grid grid-cols-2 gap-4 mb-6 bg-gray-50 p-3 rounded-lg border">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">고무마개 질량 (상대값)</label>
+                        <input type="range" id="massSlider" min="0.5" max="2" step="0.1" value="1" class="w-full" onchange="updateVariables()">
+                        <div class="text-center text-xs text-gray-500 mt-1" id="massLabel">1.0 m</div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">회전 반지름 (상대값)</label>
+                        <input type="range" id="radiusSlider" min="0.5" max="1.5" step="0.1" value="1" class="w-full" onchange="updateVariables()">
+                        <div class="text-center text-xs text-gray-500 mt-1" id="radiusLabel">1.0 r</div>
+                    </div>
+                </div>
+
+                <div class="flex space-x-4">
+                    <button id="startBtn" onclick="startExperiment()" class="flex-1 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg shadow transition">
+                        실험 시작 (10회전 측정)
+                    </button>
+                    <button onclick="resetAll()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold py-3 px-6 rounded-lg shadow transition">
+                        초기화
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="space-y-6">
+            <!-- 데이터 표 -->
+            <div class="bg-white p-6 rounded-xl custom-shadow overflow-x-auto">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">실험 결과 표</h2>
+                <table class="w-full text-center border-collapse">
+                    <thead>
+                        <tr class="bg-gray-100">
+                            <th class="border px-4 py-2 text-sm">쇠고리 수<br>(구심력 비례)</th>
+                            <th class="border px-4 py-2 text-sm">10회전 시간<br>(초)</th>
+                            <th class="border px-4 py-2 text-sm">주기 (T)<br>(초)</th>
+                            <th class="border px-4 py-2 text-sm">1 / T²<br>(s⁻²)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                        <tr id="row-2"><td class="border px-4 py-2">2</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td></tr>
+                        <tr id="row-4"><td class="border px-4 py-2">4</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td></tr>
+                        <tr id="row-6"><td class="border px-4 py-2">6</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td></tr>
+                        <tr id="row-8"><td class="border px-4 py-2">8</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td></tr>
+                        <tr id="row-10"><td class="border px-4 py-2">10</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td><td class="border px-4 py-2 text-gray-400">-</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 차트 영역 -->
+            <div class="bg-white p-6 rounded-xl custom-shadow">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">그래프 (1/주기² 와 쇠고리 수)</h2>
+                <div class="relative h-64 w-full">
+                    <canvas id="resultChart"></canvas>
+                </div>
+                <p class="text-sm text-gray-600 mt-4 bg-blue-50 p-3 rounded border border-blue-100">
+                    💡 <strong>결과 분석:</strong> 구심력 역할을 하는 쇠고리의 수가 증가할수록 $1/T^2$ 의 값이 어떻게 변하는지 확인해 보세요. 두 변수가 비례 관계라면 그래프는 원점을 지나는 직선 형태가 됩니다.
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // 시뮬레이션 상태 변수
+        let currentRings = 2;
+        let massFactor = 1.0;
+        let radiusFactor = 1.0;
+        let isRunning = false;
+        let isStringCut = false;
+        let escapeVelocity = {x: 0, y: 0};
+        let escapePosition = {x: 0, y: 0};
+        
+        let escapeTrail = [];          // Top View 궤적 잔상
+        let sideEscapeTrail = [];      // Side View 궤적 잔상 (포물선 낙하)
+        let cutPoint = {x: 0, y: 0};
+        let escapeTime = 0;
+        let lastTrailTime = 0;
+        let sideFallY = 0;
+        
+        let simZoom = 1.0;             // 시뮬레이션 확대/축소 배율
+
+        let angle = 0;
+        let rotationCount = 0;
+        let startTime = 0;
+        let lastTime = 0;
+        let animationId;
+        
+        const baseRadius = 100;
+        
+        const getTheoreticalPeriod = (rings, mass, radius) => {
+            return 2.0 * Math.sqrt((mass * radius) / rings); 
+        };
+
+        let currentPeriod = getTheoreticalPeriod(currentRings, massFactor, radiusFactor); 
+
+        const experimentData = {
+            2: null, 4: null, 6: null, 8: null, 10: null
+        };
+
+        // 캔버스 요소
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const sideCanvas = document.getElementById('sideCanvas');
+        const sideCtx = sideCanvas.getContext('2d');
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const sideCenterX = sideCanvas.width / 2;
+
+        // UI 요소
+        const rotCountDisplay = document.getElementById('rotationCountDisplay');
+        const timeDisplay = document.getElementById('currentTimeDisplay');
+        const startBtn = document.getElementById('startBtn');
+        const cutStringBtn = document.getElementById('cutStringBtn');
+        const showVectorsChk = document.getElementById('showVectors');
+
+        let chartInstance;
+        
+        function initChart() {
+            const ctxChart = document.getElementById('resultChart').getContext('2d');
+            chartInstance = new Chart(ctxChart, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: '실험 데이터',
+                        data: [],
+                        backgroundColor: 'rgba(37, 99, 235, 1)',
+                        borderColor: 'rgba(37, 99, 235, 0.5)',
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        showLine: true,
+                        fill: false,
+                        tension: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            title: { display: true, text: '쇠고리 수 (개)', font: {size: 14, weight: 'bold'} },
+                            min: 0,
+                            max: 12,
+                            ticks: { stepSize: 2 }
+                        },
+                        y: {
+                            title: { display: true, text: '1 / T² (s⁻²)', font: {size: 14, weight: 'bold'} },
+                            min: 0,
+                            max: 3,
+                            beginAtZero: true
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `쇠고리: ${context.parsed.x}개, 1/T²: ${context.parsed.y.toFixed(2)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 줌 레벨 조절 함수
+        function changeZoom(delta) {
+            simZoom = Math.min(Math.max(0.2, simZoom + delta), 2.5);
+            document.getElementById('zoomDisplay').innerText = `${Math.round(simZoom * 100)}%`;
+            if (!isRunning || isStringCut) drawSimulation();
+        }
+
+        function resetZoom() {
+            simZoom = 1.0;
+            document.getElementById('zoomDisplay').innerText = "100%";
+            if (!isRunning || isStringCut) drawSimulation();
+        }
+
+        // 터치 핀치 투 줌 및 마우스 휠 지원 (상단 및 측면 뷰 공통)
+        let initialTouchDistance = null;
+        
+        const bindZoomEvents = (targetCanvas) => {
+            targetCanvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    initialTouchDistance = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                }
+            }, { passive: true });
+
+            targetCanvas.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2 && initialTouchDistance) {
+                    const currentDistance = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const delta = (currentDistance - initialTouchDistance) * 0.005;
+                    changeZoom(delta);
+                    initialTouchDistance = currentDistance;
+                }
+            }, { passive: true });
+
+            targetCanvas.addEventListener('touchend', (e) => {
+                if (e.touches.length < 2) {
+                    initialTouchDistance = null;
+                }
+            });
+
+            targetCanvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.1 : -0.1;
+                changeZoom(delta);
+            }, { passive: false });
+        };
+
+        bindZoomEvents(canvas);
+        bindZoomEvents(sideCanvas);
+
+
+        function drawSimulation() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            sideCtx.clearRect(0, 0, sideCanvas.width, sideCanvas.height);
+
+            const currentR = baseRadius * radiusFactor;
+            const stopperRadius = 10 + (massFactor * 5);
+
+            // ==========================================
+            // === 1. 위에서 본 모습 (Top View) ===
+            // ==========================================
+            ctx.save();
+            // 중심 기준으로 zoom 스케일링 적용
+            ctx.translate(centerX, centerY);
+            ctx.scale(simZoom, simZoom);
+            ctx.translate(-centerX, -centerY);
+
+            // 중앙 관 구멍
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#4B5563';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#1F2937';
+            ctx.stroke();
+
+            // 궤도 (안 끊어졌을 때)
+            if (!isStringCut) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, currentR, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(156, 163, 175, 0.5)';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // 고무마개 위치
+            let stopperX, stopperY;
+            if (isStringCut) {
+                stopperX = escapePosition.x;
+                stopperY = escapePosition.y;
+            } else {
+                stopperX = centerX + Math.cos(angle) * currentR;
+                stopperY = centerY + Math.sin(angle) * currentR;
+            }
+
+            // 실
+            if (!isStringCut) {
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(stopperX, stopperY);
+                ctx.strokeStyle = '#9CA3AF';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+
+            // 고무마개
+            ctx.beginPath();
+            ctx.arc(stopperX, stopperY, stopperRadius, 0, Math.PI * 2);
+            
+            if (isRunning) {
+                ctx.shadowColor = 'rgba(0,0,0,0.3)';
+                ctx.shadowBlur = 10;
+                if(isStringCut) {
+                    ctx.shadowOffsetX = -escapeVelocity.x * 0.05;
+                    ctx.shadowOffsetY = -escapeVelocity.y * 0.05;
+                } else {
+                    ctx.shadowOffsetX = -Math.cos(angle + Math.PI/2) * 5;
+                    ctx.shadowOffsetY = -Math.sin(angle + Math.PI/2) * 5;
+                }
+            }
+            
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+
+            // 반사광
+            ctx.beginPath();
+            ctx.arc(stopperX - stopperRadius*0.3, stopperY - stopperRadius*0.3, stopperRadius*0.25, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.fill();
+
+            // 실 끊김: Top View 다중 섬광(Strobe) 잔상 표시
+            if (isStringCut) {
+                // 끊어진 지점부터 직선 연결 점선
+                ctx.beginPath();
+                ctx.moveTo(cutPoint.x, cutPoint.y);
+                ctx.lineTo(stopperX, stopperY);
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 다중 잔상
+                ctx.fillStyle = 'rgba(17, 24, 39, 0.15)';
+                escapeTrail.forEach(pos => {
+                    ctx.beginPath();
+                    ctx.arc(pos.x, pos.y, stopperRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // 라벨 표시
+                ctx.fillStyle = '#EF4444';
+                ctx.font = 'bold 12px Noto Sans KR';
+                ctx.fillText("관성에 의한 등속 직선 운동", stopperX + 15, stopperY - 15);
+            }
+
+            // 벡터 시각화
+            if (showVectorsChk.checked) {
+                const arrowLen = 40;
+                if (!isStringCut) {
+                    const vx = Math.cos(angle + Math.PI/2);
+                    const vy = Math.sin(angle + Math.PI/2);
+                    drawArrow(ctx, stopperX, stopperY, stopperX + vx * arrowLen, stopperY + vy * arrowLen, '#EF4444', 3);
+                    
+                    const fx = -Math.cos(angle);
+                    const fy = -Math.sin(angle);
+                    const forceArrowLen = 20 + (currentRings * 3); 
+                    drawArrow(ctx, stopperX, stopperY, stopperX + fx * forceArrowLen, stopperY + fy * forceArrowLen, '#3B82F6', 3);
+                } else {
+                    const vNorm = Math.sqrt(escapeVelocity.x**2 + escapeVelocity.y**2);
+                    const vx = escapeVelocity.x / vNorm;
+                    const vy = escapeVelocity.y / vNorm;
+                    drawArrow(ctx, stopperX, stopperY, stopperX + vx * arrowLen, stopperY + vy * arrowLen, '#EF4444', 3);
+                }
+            }
+            ctx.restore();
+
+
+            // ==========================================
+            // === 2. 옆에서 본 모습 (Side View) ===
+            // ==========================================
+            sideCtx.save();
+            // 중심 기준으로 zoom 스케일링 적용
+            sideCtx.translate(sideCenterX, sideCanvas.height / 2);
+            sideCtx.scale(simZoom, simZoom);
+            sideCtx.translate(-sideCenterX, -sideCanvas.height / 2);
+
+            const tubeTop = 40;
+            const tubeBottom = 130;
+            
+            let stopperSideX, stopperSideY;
+            if(isStringCut) {
+                stopperSideX = sideCenterX + (escapePosition.x - centerX);
+                stopperSideY = tubeTop + sideFallY; 
+            } else {
+                stopperSideX = sideCenterX + Math.cos(angle) * currentR;
+                stopperSideY = tubeTop + Math.sin(angle) * (currentR * 0.15);
+            }
+            
+            const isBehind = !isStringCut && Math.sin(angle) < 0;
+
+            // 매달린 줄과 쇠고리
+            sideCtx.beginPath();
+            sideCtx.moveTo(sideCenterX, tubeBottom);
+            
+            let stringEndY = tubeBottom + 30 + (currentRings * 4);
+            if (isStringCut) {
+                stringEndY += 150;
+            }
+            sideCtx.lineTo(sideCenterX, stringEndY);
+            sideCtx.strokeStyle = '#9CA3AF';
+            sideCtx.lineWidth = 2;
+            sideCtx.stroke();
+
+            // 쇠고리(추)
+            sideCtx.fillStyle = '#B45309'; 
+            for(let i = 0; i < currentRings; i++) {
+                sideCtx.fillRect(sideCenterX - 12, (isStringCut ? stringEndY - (currentRings*8) : tubeBottom + 10) + i * 8, 24, 6);
+                sideCtx.strokeStyle = '#78350F';
+                sideCtx.strokeRect(sideCenterX - 12, (isStringCut ? stringEndY - (currentRings*8) : tubeBottom + 10) + i * 8, 24, 6);
+            }
+
+            // 실 끊겼을 때 Side View 포물선 궤적 & 다중 섬광(Strobe) 잔상 그리기
+            if (isStringCut) {
+                // 포물선 점선 연결
+                if (sideEscapeTrail.length > 1) {
+                    sideCtx.beginPath();
+                    sideCtx.moveTo(sideEscapeTrail[0].x, sideEscapeTrail[0].y);
+                    for (let i = 1; i < sideEscapeTrail.length; i++) {
+                        sideCtx.lineTo(sideEscapeTrail[i].x, sideEscapeTrail[i].y);
+                    }
+                    sideCtx.lineTo(stopperSideX, stopperSideY);
+                    sideCtx.strokeStyle = 'rgba(59, 130, 246, 0.4)';
+                    sideCtx.setLineDash([4, 4]);
+                    sideCtx.lineWidth = 2;
+                    sideCtx.stroke();
+                    sideCtx.setLineDash([]);
+                }
+
+                // 포물선 다중 잔상
+                sideCtx.fillStyle = 'rgba(17, 24, 39, 0.15)';
+                sideEscapeTrail.forEach(pos => {
+                    sideCtx.beginPath();
+                    sideCtx.arc(pos.x, pos.y, stopperRadius, 0, Math.PI * 2);
+                    sideCtx.fill();
+                });
+
+                // 라벨
+                sideCtx.fillStyle = '#2563EB';
+                sideCtx.font = 'bold 12px Noto Sans KR';
+                sideCtx.fillText("중력에 의한 포물선 운동", Math.min(Math.max(stopperSideX + 15, 20), 250), Math.min(stopperSideY, 230));
+            }
+
+            const drawTube = () => {
+                sideCtx.fillStyle = '#E5E7EB'; 
+                sideCtx.fillRect(sideCenterX - 6, tubeTop - 10, 12, tubeBottom - tubeTop + 10);
+                sideCtx.strokeStyle = '#9CA3AF';
+                sideCtx.lineWidth = 1;
+                sideCtx.strokeRect(sideCenterX - 6, tubeTop - 10, 12, tubeBottom - tubeTop + 10);
+                
+                sideCtx.fillStyle = '#FCA5A5';
+                sideCtx.fillRect(sideCenterX - 8, tubeTop + 30, 16, 40);
+                
+                sideCtx.fillStyle = '#6B7280';
+                sideCtx.font = '12px Noto Sans KR';
+                sideCtx.fillText('관', sideCenterX - 5, tubeTop - 15);
+            };
+
+            const drawStopperAndString = () => {
+                if (!isStringCut) {
+                    sideCtx.beginPath();
+                    sideCtx.moveTo(sideCenterX, tubeTop);
+                    sideCtx.lineTo(stopperSideX, stopperSideY);
+                    sideCtx.strokeStyle = '#9CA3AF';
+                    sideCtx.lineWidth = 3;
+                    sideCtx.stroke();
+                }
+                
+                sideCtx.beginPath();
+                sideCtx.arc(stopperSideX, stopperSideY, stopperRadius, 0, Math.PI * 2);
+                
+                if (isRunning) {
+                    sideCtx.shadowColor = 'rgba(0,0,0,0.3)';
+                    sideCtx.shadowBlur = 10;
+                    if(isStringCut) {
+                        sideCtx.shadowOffsetX = (escapeVelocity.x > 0 ? 5 : -5);
+                        sideCtx.shadowOffsetY = 5;
+                    } else {
+                        sideCtx.shadowOffsetX = (isBehind ? 1 : -1) * Math.cos(angle + Math.PI/2) * 5;
+                        sideCtx.shadowOffsetY = 0;
+                    }
+                }
+                
+                sideCtx.fillStyle = '#111827';
+                sideCtx.fill();
+                sideCtx.shadowColor = 'transparent';
+                
+                sideCtx.beginPath();
+                sideCtx.arc(stopperSideX - stopperRadius*0.3, stopperSideY - stopperRadius*0.3, stopperRadius*0.25, 0, Math.PI * 2);
+                sideCtx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                sideCtx.fill();
+            };
+
+            if (isBehind) {
+                drawStopperAndString(); 
+                drawTube();             
+            } else {
+                drawTube();             
+                drawStopperAndString(); 
+            }
+            
+            sideCtx.restore();
+        }
+
+        // 화살표 그리기
+        function drawArrow(context, fromx, fromy, tox, toy, color, width) {
+            const headlen = 10; 
+            const dx = tox - fromx;
+            const dy = toy - fromy;
+            const angle = Math.atan2(dy, dx);
+            
+            context.beginPath();
+            context.moveTo(fromx, fromy);
+            context.lineTo(tox, toy);
+            context.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
+            context.moveTo(tox, toy);
+            context.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+            context.strokeStyle = color;
+            context.lineWidth = width;
+            context.stroke();
+        }
+
+        function animate(timestamp) {
+            if (!isRunning) return;
+
+            if (!lastTime) lastTime = timestamp;
+            const deltaTime = (timestamp - lastTime) / 1000; 
+            lastTime = timestamp;
+
+            const elapsedTime = (timestamp - startTime) / 1000;
+            timeDisplay.innerText = `진행 시간: ${elapsedTime.toFixed(2)}초`;
+
+            if (isStringCut) {
+                escapeTime += deltaTime;
+                escapePosition.x += escapeVelocity.x * deltaTime; 
+                escapePosition.y += escapeVelocity.y * deltaTime; 
+                
+                // 옆면 뷰 자유낙하 (y = 1/2 gt^2)
+                sideFallY = 0.5 * 9.8 * escapeTime * escapeTime * 150; 
+
+                const currentSideX = sideCenterX + (escapePosition.x - centerX);
+                const currentSideY = 40 + sideFallY;
+
+                // 0.05초 간격으로 Top/Side 잔상 기록
+                if (escapeTime - lastTrailTime >= 0.05) {
+                    escapeTrail.push({x: escapePosition.x, y: escapePosition.y});
+                    sideEscapeTrail.push({x: currentSideX, y: currentSideY});
+                    lastTrailTime = escapeTime;
+                }
+
+                // 줌 상태 반영하여 이탈 범위 확장 계산
+                const maxRange = (300 / simZoom) + 100;
+                if(Math.abs(escapePosition.x - centerX) > maxRange || Math.abs(escapePosition.y - centerY) > maxRange) {
+                    endExperiment(elapsedTime, true);
+                    return;
+                }
+            } else {
+                const angularVelocity = (Math.PI * 2) / currentPeriod;
+                const prevAngle = angle;
+                angle += angularVelocity * deltaTime;
+
+                if (Math.floor(angle / (Math.PI * 2)) > Math.floor(prevAngle / (Math.PI * 2))) {
+                    rotationCount++;
+                    rotCountDisplay.innerText = `회전수: ${rotationCount} / 10`;
+
+                    if (rotationCount >= 10) {
+                        endExperiment(elapsedTime, false);
+                        return; 
+                    }
+                }
+            }
+
+            drawSimulation();
+            animationId = requestAnimationFrame(animate);
+        }
+
+        function updateVariables() {
+            if (isRunning && !isStringCut) return; 
+            massFactor = parseFloat(document.getElementById('massSlider').value);
+            radiusFactor = parseFloat(document.getElementById('radiusSlider').value);
+            
+            document.getElementById('massLabel').innerText = `${massFactor.toFixed(1)} m`;
+            document.getElementById('radiusLabel').innerText = `${radiusFactor.toFixed(1)} r`;
+            
+            currentPeriod = getTheoreticalPeriod(currentRings, massFactor, radiusFactor);
+            if(!isRunning) drawSimulation();
+        }
+
+        function setRings(num) {
+            if (isRunning) return; 
+            
+            currentRings = num;
+            
+            document.querySelectorAll('.ring-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-100', 'text-blue-700');
+                btn.classList.add('bg-gray-100', 'text-gray-700');
+            });
+            const activeBtn = document.getElementById(`btnRing${num}`);
+            activeBtn.classList.remove('bg-gray-100', 'text-gray-700');
+            activeBtn.classList.add('bg-blue-100', 'text-blue-700');
+            
+            currentPeriod = getTheoreticalPeriod(currentRings, massFactor, radiusFactor);
+            
+            angle = 0;
+            drawSimulation();
+        }
+
+        function startExperiment() {
+            if (isRunning) return;
+            
+            isRunning = true;
+            isStringCut = false;
+            angle = 0;
+            rotationCount = 0;
+            lastTime = 0;
+            rotCountDisplay.innerText = `회전수: 0 / 10`;
+            timeDisplay.innerText = `진행 시간: 0.00초`;
+            
+            startBtn.disabled = true;
+            startBtn.classList.replace('bg-green-500', 'bg-gray-400');
+            startBtn.classList.replace('hover:bg-green-600', 'cursor-not-allowed');
+            startBtn.innerText = "측정 중...";
+            
+            cutStringBtn.classList.remove('hidden'); 
+
+            setTimeout(() => {
+                startTime = performance.now();
+                animationId = requestAnimationFrame(animate);
+            }, 500);
+        }
+        
+        function cutString() {
+            if (!isRunning || isStringCut) return;
+            isStringCut = true;
+            cutStringBtn.classList.add('hidden');
+            
+            const vDirectionX = Math.cos(angle + Math.PI/2);
+            const vDirectionY = Math.sin(angle + Math.PI/2);
+            
+            const angularVelocity = (Math.PI * 2) / currentPeriod;
+            const speed = (baseRadius * radiusFactor) * angularVelocity;
+            
+            escapeVelocity = {
+                x: vDirectionX * speed,
+                y: vDirectionY * speed
+            };
+            
+            escapePosition = {
+                x: centerX + Math.cos(angle) * (baseRadius * radiusFactor),
+                y: centerY + Math.sin(angle) * (baseRadius * radiusFactor)
+            };
+            
+            cutPoint = {x: escapePosition.x, y: escapePosition.y};
+            escapeTrail = [];
+            sideEscapeTrail = [];
+            escapeTime = 0;
+            lastTrailTime = 0;
+            sideFallY = 0;
+            
+            rotCountDisplay.innerText = "실 끊어짐! (직선 & 포물선 관성 운동)";
+        }
+
+        function endExperiment(totalTime, failed) {
+            isRunning = false;
+            cutStringBtn.classList.add('hidden');
+            cancelAnimationFrame(animationId);
+            drawSimulation(); 
+
+            startBtn.disabled = false;
+            startBtn.classList.replace('bg-gray-400', 'bg-green-500');
+            startBtn.classList.replace('cursor-not-allowed', 'hover:bg-green-600');
+            startBtn.innerText = "실험 시작 (10회전 측정)";
+            
+            if (failed) {
+                // 팝업 안내창 대신 텍스트 표시
+                rotCountDisplay.innerText = "실이 끊어져 원운동 중단됨";
+                return;
+            }
+
+            const errorFactor = 1 + (Math.random() * 0.04 - 0.02);
+            const timeFor10 = totalTime * errorFactor; 
+            const periodT = timeFor10 / 10;
+            const oneOverTSquared = 1 / (periodT * periodT);
+
+            experimentData[currentRings] = {
+                time10: timeFor10.toFixed(2),
+                period: periodT.toFixed(2),
+                invTSq: oneOverTSquared.toFixed(2)
+            };
+
+            updateTableAndChart();
+        }
+
+        function updateTableAndChart() {
+            const chartData = [];
+
+            [2, 4, 6, 8, 10].forEach(rings => {
+                const row = document.getElementById(`row-${rings}`);
+                const data = experimentData[rings];
+                
+                if (data) {
+                    row.innerHTML = `
+                        <td class="border px-4 py-2 font-bold">${rings}</td>
+                        <td class="border px-4 py-2 text-blue-700 font-bold">${data.time10}</td>
+                        <td class="border px-4 py-2 text-blue-700">${data.period}</td>
+                        <td class="border px-4 py-2 text-red-600 font-bold">${data.invTSq}</td>
+                    `;
+                    chartData.push({ x: rings, y: parseFloat(data.invTSq) });
+                } else {
+                    row.innerHTML = `
+                        <td class="border px-4 py-2">${rings}</td>
+                        <td class="border px-4 py-2 text-gray-400">-</td>
+                        <td class="border px-4 py-2 text-gray-400">-</td>
+                        <td class="border px-4 py-2 text-gray-400">-</td>
+                    `;
+                }
+            });
+
+            chartInstance.data.datasets[0].data = chartData;
+            chartInstance.update();
+        }
+
+        function resetAll() {
+            if (isRunning) return;
+            
+            isStringCut = false;
+            cutStringBtn.classList.add('hidden');
+            
+            [2, 4, 6, 8, 10].forEach(rings => {
+                experimentData[rings] = null;
+            });
+            
+            updateTableAndChart();
+            setRings(2);
+            
+            document.getElementById('massSlider').value = 1;
+            document.getElementById('radiusSlider').value = 1;
+            updateVariables();
+            resetZoom();
+            
+            rotCountDisplay.innerText = `회전수: 0 / 10`;
+            timeDisplay.innerText = `진행 시간: 0.00초`;
+            angle = 0;
+            drawSimulation();
+        }
+
+        window.onload = () => {
+            initChart();
+            drawSimulation();
+        };
+
+        showVectorsChk.addEventListener('change', () => {
+            if (!isRunning) drawSimulation();
+        });
+
+    </script>
+</body>
+</html>
